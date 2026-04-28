@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LED Matrix Control</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #111; color: #fff; text-align: center; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; }
+        .matrix { width: 400px; height: 400px; background: #000; margin: 20px auto; border: 2px solid #333; }
+        .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+        button { padding: 10px 20px; background: #444; color: #fff; border: none; border-radius: 5px; cursor: pointer; }
+        button:hover { background: #666; }
+        input[type="range"] { width: 200px; }
+        .status { margin: 20px 0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>LED Matrix Lamp Control</h1>
+        <div class="matrix" id="matrix"></div>
+        
+        <div class="controls">
+            <button onclick="setEffect(0)">Solid</button>
+            <button onclick="setEffect(1)">Rainbow</button>
+            <button onclick="setEffect(2)">Fire</button>
+            <button onclick="setEffect(3)">Plasma</button>
+            <button onclick="setEffect(8)">Clock</button>
+        </div>
+        
+        <div class="controls">
+            <label>Brightness: <input type="range" id="brightness" min="0" max="255" value="128" oninput="setBrightness(this.value)"></label>
+            <label>Speed: <input type="range" id="speed" min="0" max="255" value="128" oninput="setSpeed(this.value)"></label>
+        </div>
+        
+        <div class="status" id="status">Connecting...</div>
+    </div>
+
+    <script>
+        let ws;
+        const matrix = document.getElementById('matrix');
+        const status = document.getElementById('status');
+
+        function getIPFromURL() {
+            const params = new URLSearchParams(window.location.search);
+            return params.get('ip');
+        }
+
+        function connect(ip) {
+            if (!ip) {
+                ip = prompt('Enter ESP32 IP address:', '192.168.1.100');
+                if (!ip) return;
+            }
+            
+            // Сохраним IP в localStorage
+            localStorage.setItem('ledmatrix_ip', ip);
+            
+            ws = new WebSocket(`ws://${ip}:81/ws`);
+            
+            ws.onopen = () => {
+                status.textContent = '✅ Connected to ' + ip;
+                console.log('WebSocket connected to', ip);
+            };
+            
+            ws.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    updateMatrix(data);
+                } catch(e) {
+                    console.error('JSON parse error:', e);
+                }
+            };
+            
+            ws.onclose = () => {
+                status.textContent = '❌ Disconnected. Refresh to reconnect.';
+            };
+            
+            ws.onerror = (error) => {
+                status.textContent = '⚠️ Connection error. Check IP address.';
+                console.error('WebSocket error:', error);
+            };
+        }
+
+        function updateMatrix(data) {
+            // Simple representation - in real app, render actual LEDs
+            if (data.color !== undefined) {
+                const r = (data.color >> 16) & 255;
+                const g = (data.color >> 8) & 255;
+                const b = data.color & 255;
+                matrix.style.background = `rgb(${r}, ${g}, ${b})`;
+            }
+        }
+
+        function setEffect(id) {
+            send({effect: id});
+        }
+
+        function setBrightness(val) {
+            send({brightness: parseInt(val)});
+        }
+
+        function setSpeed(val) {
+            send({speed: parseInt(val)});
+        }
+
+        function send(data) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify(data));
+            } else {
+                alert('Not connected. Connect first!');
+            }
+        }
+
+        // Auto-connect on load
+        window.onload = () => {
+            const ipFromURL = getIPFromURL();
+            const savedIP = localStorage.getItem('ledmatrix_ip');
+            const ip = ipFromURL || savedIP;
+            
+            if (ip) {
+                connect(ip);
+            } else {
+                status.textContent = 'Click "Connect" or provide ?ip=192.168.1.X';
+            }
+        };
+    </script>
+</body>
+</html>
